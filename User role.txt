@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react'
 import { 
   Plus, Copy, Search, Filter, Edit, Trash2, User, 
   Briefcase, CheckCircle, XCircle, X, Grid, Loader2, Shield 
@@ -674,4 +674,5 @@ const mockUserData = {
     { user_id: 105, display_name: "Rachel Zane", email: "rachel@company.com", status: "inactive", department: "Supply Chain", roles: [{role_id: 4}] }, 
     { user_id: 106, display_name: "Donna Paulsen", email: "donna@company.com", status: "active", department: "Floor Ops", roles: [{role_id: 5}] }, 
   ]
+
 };
