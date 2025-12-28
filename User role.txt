@@ -1,0 +1,677 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { 
+  Plus, Copy, Search, Filter, Edit, Trash2, User, 
+  Briefcase, CheckCircle, XCircle, X, Grid, Loader2, Shield 
+} from 'lucide-react';
+
+/* =============================================================================
+   PROJECT ARCHITECTURE NOTE
+   -------------------------
+   Tech Stack: React, Bootstrap (CSS), No TypeScript, No Tailwind.
+   Responsive: Mobile, Tablet, Desktop.
+  =============================================================================
+*/
+
+// =============================================================================
+// FILE: src/config/constants.js
+// =============================================================================
+const BASE_URL = "http://localhost:5000"; 
+const ORG_ID = 1; 
+
+// =============================================================================
+// FILE: src/services/api.js
+// =============================================================================
+const api = {
+  get: async (endpoint) => {
+    try {
+      if (endpoint.includes('matrix')) return mockMatrixData;
+      if (endpoint.includes('users')) return mockUserData;
+      const res = await fetch(`${BASE_URL}/api/v1/orgs/${ORG_ID}${endpoint}`);
+      return await res.json();
+    } catch (e) {
+      console.warn(`GET ${endpoint} failed (using mock data)`, e);
+      return null;
+    }
+  },
+  post: async (endpoint, body) => {
+    console.log(`POST to ${endpoint}`, body);
+    return { success: true, role_id: 123, user_id: 456 }; 
+  },
+  put: async (endpoint, body) => console.log(`PUT ${endpoint}`, body),
+  delete: async (endpoint) => console.log(`DELETE ${endpoint}`)
+};
+
+// =============================================================================
+// FILE: src/theme/theme.js
+// Description: "Void" Theme - Responsive & High Contrast
+// =============================================================================
+const theme = {
+  colors: {
+    bgDeep: '#000000',      
+    bgSurface: '#1c1c1e',   
+    bgElevated: '#2c2c2e',  
+    primary: '#ffffff',     
+    primaryFg: '#000000',   
+    textMain: '#ffffff',     // Pure white for best visibility
+    textMuted: '#a1a1aa',   
+    border: '#3f3f46',      
+    success: '#4ade80',     
+    danger: '#f87171',      
+    overlay: 'rgba(0, 0, 0, 0.85)',
+  },
+  radius: {
+    sm: '6px',
+    md: '10px',
+  }
+};
+
+// =============================================================================
+// FILE: src/theme/GlobalStyles.js (CSS Injection)
+// =============================================================================
+const stylesCSS = `
+  :root { --font-sans: 'Inter', system-ui, -apple-system, sans-serif; }
+
+  body {
+    background-color: ${theme.colors.bgDeep};
+    background-image: radial-gradient(circle at 50% 0%, #27272a 0%, #000000 100%);
+    background-attachment: fixed;
+    color: ${theme.colors.textMain};
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Layout & Responsiveness */
+  .app-container { 
+    min-height: 100vh; 
+    padding: 1.5rem; 
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+  
+  /* Text Visibility Overrides */
+  h1, h2, h3, h4, h5, h6 { color: ${theme.colors.textMain} !important; }
+  .text-muted { color: ${theme.colors.textMuted} !important; }
+
+  /* Cards */
+  .glass-card {
+    background: ${theme.colors.bgSurface};
+    border: 1px solid ${theme.colors.border};
+    border-radius: ${theme.radius.md};
+    padding: 1.5rem;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5);
+  }
+
+  /* Responsive Tabs */
+  .tabs-wrapper {
+    background: ${theme.colors.bgSurface};
+    padding: 4px;
+    border-radius: ${theme.radius.md};
+    border: 1px solid ${theme.colors.border};
+    display: inline-flex;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .tab-btn {
+    background: transparent;
+    color: ${theme.colors.textMuted};
+    border: none;
+    padding: 0.6rem 1.25rem;
+    border-radius: ${theme.radius.sm};
+    font-weight: 500;
+    font-size: 0.9rem;
+    transition: all 0.2s;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .tab-btn.active {
+    background: ${theme.colors.bgElevated};
+    color: ${theme.colors.textMain};
+    font-weight: 600;
+  }
+  .tab-btn:hover:not(.active) { color: ${theme.colors.textMain}; }
+
+  /* Forms & Inputs */
+  .styled-input, .styled-select {
+    width: 100%;
+    background: ${theme.colors.bgDeep};
+    border: 1px solid ${theme.colors.border};
+    color: ${theme.colors.textMain};
+    padding: 0.7rem 1rem;
+    border-radius: ${theme.radius.sm};
+    font-size: 0.95rem;
+  }
+  .search-input { padding-left: 2.75rem; }
+  .styled-input:focus, .styled-select:focus {
+    outline: none;
+    border-color: ${theme.colors.textMuted};
+    box-shadow: 0 0 0 1px ${theme.colors.textMuted};
+  }
+  .input-icon {
+    position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%);
+    color: ${theme.colors.textMuted};
+  }
+
+  /* Buttons */
+  .btn {
+    padding: 0.6rem 1.2rem;
+    border-radius: ${theme.radius.sm};
+    font-weight: 600;
+    border: 1px solid transparent;
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    font-size: 0.9rem;
+    transition: all 0.2s;
+  }
+  .btn-primary { background: ${theme.colors.primary}; color: ${theme.colors.primaryFg}; }
+  .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn-secondary { background: ${theme.colors.bgElevated}; border-color: ${theme.colors.border}; color: ${theme.colors.textMain}; }
+  .btn-secondary:hover { background: ${theme.colors.border}; }
+  .btn-icon { background: transparent; border: none; color: ${theme.colors.textMuted}; padding: 0.4rem; border-radius: 4px; }
+  .btn-icon:hover { color: ${theme.colors.textMain}; background: ${theme.colors.bgElevated}; }
+
+  /* Responsive Data Table */
+  .data-grid-container {
+    width: 100%; overflow-x: auto;
+    border-radius: ${theme.radius.md};
+    border: 1px solid ${theme.colors.border};
+    -webkit-overflow-scrolling: touch; /* Smooth scroll on iOS */
+  }
+  .data-table { width: 100%; border-collapse: collapse; min-width: 850px; /* Forces scroll on mobile */ }
+  .data-th {
+    background: ${theme.colors.bgElevated};
+    color: ${theme.colors.textMuted};
+    font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em;
+    font-weight: 700; padding: 1rem; text-align: left;
+    border-bottom: 1px solid ${theme.colors.border};
+  }
+  .data-td { padding: 1rem; vertical-align: middle; color: ${theme.colors.textMain}; border-bottom: 1px solid ${theme.colors.border}; }
+  .data-row:last-child .data-td { border-bottom: none; }
+  .data-row:hover { background: ${theme.colors.bgElevated}; }
+
+  /* Permission Toggles */
+  .perm-grid { display: grid; grid-template-columns: repeat(2, 32px); gap: 4px; }
+  .perm-btn {
+    height: 32px; border-radius: 4px;
+    border: 1px solid ${theme.colors.border};
+    background: transparent; color: ${theme.colors.textMuted};
+    font-size: 0.7rem; font-weight: 700; cursor: pointer;
+  }
+  .perm-btn.active { background: ${theme.colors.primary}; border-color: ${theme.colors.primary}; color: ${theme.colors.primaryFg}; }
+
+  /* Badges & Avatars */
+  .status-pill { padding: 4px 12px; border-radius: 99px; font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+  .status-active { background: rgba(74, 222, 128, 0.15); color: ${theme.colors.success}; }
+  .status-inactive { background: rgba(248, 113, 113, 0.15); color: ${theme.colors.danger}; }
+  .role-badge { background: ${theme.colors.bgElevated}; color: ${theme.colors.textMain}; padding: 3px 10px; border-radius: 4px; font-size: 0.8rem; border: 1px solid ${theme.colors.border}; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: ${theme.colors.bgElevated}; border: 1px solid ${theme.colors.border}; }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: ${theme.colors.overlay};
+    backdrop-filter: blur(4px); z-index: 1050;
+    display: flex; align-items: center; justify-content: center;
+    padding: 1rem; /* Prevent edge touching on mobile */
+  }
+  .modal-card {
+    background: ${theme.colors.bgSurface};
+    border: 1px solid ${theme.colors.border};
+    border-radius: ${theme.radius.md};
+    width: 100%; max-width: 600px;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+    display: flex; flex-direction: column;
+    max-height: 90vh; /* Scrollable on mobile if tall */
+  }
+  .modal-header { padding: 1.25rem; border-bottom: 1px solid ${theme.colors.border}; display: flex; justify-content: space-between; align-items: center; }
+  .modal-body { padding: 1.25rem; overflow-y: auto; }
+  .modal-footer { padding: 1.25rem; border-top: 1px solid ${theme.colors.border}; display: flex; justify-content: flex-end; gap: 0.75rem; background: ${theme.colors.bgDeep}; }
+
+  /* Mobile Adjustments */
+  @media (max-width: 768px) {
+    .app-container { padding: 1rem; }
+    .page-header { flex-direction: column; align-items: flex-start; gap: 1rem; }
+    /* Fix tabs on mobile to fill width but not break layout */
+    .tabs-wrapper { width: 100%; display: flex; }
+    .tab-btn { flex: 1; justify-content: center; }
+    .btn-text-hide-mobile span { display: none; }
+  }
+`;
+
+
+// =============================================================================
+// FILE: src/components/common/PermissionGrid.jsx
+// =============================================================================
+const PermissionGrid = ({ roleId, moduleId, initialPerms = {} }) => {
+  const [perms, setPerms] = useState({
+    can_view: initialPerms.can_view || false,
+    can_add: initialPerms.can_add || false,
+    can_edit: initialPerms.can_edit || false,
+    can_delete: initialPerms.can_delete || false,
+  });
+
+  const permKeys = { 'V': 'can_view', 'A': 'can_add', 'E': 'can_edit', 'D': 'can_delete' };
+  const toggle = (key) => setPerms(prev => ({ ...prev, [key]: !prev[key] }));
+  
+  return (
+    <div className="d-flex justify-content-center">
+      <div className="perm-grid">
+        {Object.entries(permKeys).map(([label, key]) => (
+          <button key={key} onClick={() => toggle(key)} className={`perm-btn ${perms[key] ? 'active' : ''}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+
+// =============================================================================
+// FILE: src/components/Modules/Roles/RoleMatrix.jsx
+// =============================================================================
+const RoleMatrix = ({ modules, roles, permissions, onAdd, onDeleteRole }) => {
+  const getPerms = (roleId, moduleId) => permissions.find(p => p.role_id === roleId && p.module_id === moduleId) || {};
+
+  return (
+    <div className="animate-fade-in">
+      {/* Reduced vertical margin from mb-4 to mb-3 */}
+      <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-3">
+        <div>
+           <h2 className="mb-1 fw-bold fs-4">Permissions Matrix</h2>
+           <p className="text-muted text-sm m-0">Define role-based access control.</p>
+        </div>
+        {/* Removed w-100 to fix large button on desktop. Flex-column on mobile handles stretch naturally if align-items not set */}
+        <button className="btn btn-primary" onClick={onAdd}>
+          <Plus size={18} /> Add Role
+        </button>
+      </div>
+
+      <div className="glass-card p-0 overflow-hidden">
+        <div className="data-grid-container" style={{ border: 'none' }}>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th className="data-th ps-4" style={{ width: '20%' }}>Module</th>
+                {roles.map(role => (
+                  <th key={role.id} className="data-th text-center">
+                    <div className="d-flex align-items-center justify-content-center gap-2">
+                      {role.name}
+                      <button className="btn-icon p-1 text-muted" onClick={() => onDeleteRole(role.id)}><Trash2 size={12}/></button>
+                    </div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {modules.map(module => (
+                <tr key={module.id} className="data-row">
+                  <td className="data-td ps-4 font-weight-bold">
+                    <div className="d-flex align-items-center gap-3">
+                      <div className="p-2 rounded bg-dark border border-secondary d-flex align-items-center justify-content-center">
+                        <Grid size={14} className="text-muted"/> 
+                      </div>
+                      {module.name}
+                    </div>
+                  </td>
+                  {roles.map(role => (
+                    <td key={`${role.id}-${module.id}`} className="data-td">
+                      <PermissionGrid roleId={role.id} moduleId={module.id} initialPerms={getPerms(role.id, module.id)} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+
+// =============================================================================
+// FILE: src/components/Modules/Users/UserList.jsx
+// =============================================================================
+const UserList = ({ users, onAdd }) => (
+  <div className="animate-fade-in">
+     {/* Reduced vertical margin from mb-4 to mb-3 */}
+    <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-3">
+        <div>
+           <h2 className="mb-1 fw-bold fs-4">Team Members</h2>
+           <p className="text-muted text-sm m-0">Manage organization users.</p>
+        </div>
+        {/* Fixed sizing logic: full width on mobile (default flex col), auto on desktop */}
+      <button className="btn btn-primary" onClick={onAdd}>
+        <Plus size={18} /> Invite User
+      </button>
+    </div>
+
+    {/* Filters Toolbar - Responsive Grid */}
+    <div className="glass-card mb-4 py-3">
+      <div className="row g-3 align-items-center">
+        <div className="col-12 col-md-5">
+          <div className="position-relative">
+            <Search size={18} className="input-icon" />
+            <input type="text" className="styled-input search-input" placeholder="Search users..." />
+          </div>
+        </div>
+        <div className="col-6 col-md-3">
+          <select className="styled-select"><option>All Departments</option></select>
+        </div>
+        <div className="col-6 col-md-3">
+          <select className="styled-select"><option>Status: All</option></select>
+        </div>
+        <div className="col-12 col-md-1">
+             <button className="btn btn-secondary w-100 p-2 d-flex justify-content-center"><Filter size={18} /></button>
+        </div>
+      </div>
+    </div>
+
+    {/* Users Table - Scrollable on mobile */}
+    <div className="glass-card p-0 overflow-hidden">
+      <div className="data-grid-container" style={{ border: 'none' }}>
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th className="data-th ps-4">User</th>
+              <th className="data-th">Role</th>
+              <th className="data-th">Department</th>
+              <th className="data-th">Status</th>
+              <th className="data-th text-end pe-4">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map(user => (
+              <tr key={user.user_id} className="data-row">
+                <td className="data-td ps-4">
+                  <div className="d-flex align-items-center gap-3">
+                    <img src={`https://ui-avatars.com/api/?name=${user.display_name}&background=1c1c1e&color=fff`} className="avatar" alt="" />
+                    <div>
+                      <div className="fw-bold">{user.display_name}</div>
+                      <div className="text-muted" style={{fontSize: '0.85em'}}>{user.email}</div>
+                    </div>
+                  </div>
+                </td>
+                <td className="data-td">
+                  {user.roles && user.roles.length > 0 ? (
+                    user.roles.map((r, idx) => <span key={idx} className="role-badge">Role {r.role_id}</span>)
+                  ) : <span className="text-muted">—</span>}
+                </td>
+                <td className="data-td text-muted">{user.department || "General"}</td>
+                <td className="data-td">
+                  <span className={`status-pill ${user.status === 'active' ? 'status-active' : 'status-inactive'}`}>
+                    {user.status === 'active' ? <CheckCircle size={12}/> : <XCircle size={12}/>}
+                    {user.status}
+                  </span>
+                </td>
+                <td className="data-td text-end pe-4">
+                  <button className="btn-icon"><Edit size={18}/></button>
+                  <button className="btn-icon hover-danger"><Trash2 size={18}/></button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+);
+
+
+// =============================================================================
+// FILE: src/components/Modules/Roles/AddRoleModal.jsx
+// =============================================================================
+const AddRoleModal = ({ modules, onClose, onSave }) => {
+  const [name, setName] = useState("");
+  const [perms, setPerms] = useState({});
+
+  useEffect(() => {
+    const initial = {};
+    modules.forEach(m => initial[m.id] = { can_view: false, can_add: false, can_edit: false, can_delete: false });
+    setPerms(initial);
+  }, [modules]);
+
+  const handleToggle = (modId, type) => {
+    setPerms(prev => ({ ...prev, [modId]: { ...prev[modId], [type]: !prev[modId][type] } }));
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3 className="fs-5 fw-bold m-0 text-white">Create Role</h3>
+          <button className="btn-icon" onClick={onClose}><X size={20}/></button>
+        </div>
+        <div className="modal-body">
+          <div className="mb-4">
+             <label className="text-muted text-xs text-uppercase fw-bold mb-2 d-block">Role Name</label>
+             <input type="text" className="styled-input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Senior Editor" autoFocus />
+          </div>
+          
+          <label className="text-muted text-xs text-uppercase fw-bold mb-2 d-block">Permissions</label>
+          <div className="rounded border border-secondary overflow-hidden">
+             <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
+                <table className="w-100" style={{borderCollapse: 'collapse'}}>
+                   <thead style={{background: theme.colors.bgElevated, position: 'sticky', top: 0}}>
+                      <tr>
+                        <th className="p-3 text-start text-xs text-muted text-uppercase">Module</th>
+                        <th className="p-3 text-end text-xs text-muted text-uppercase">Access</th>
+                      </tr>
+                   </thead>
+                   <tbody>
+                      {modules.map(m => (
+                        <tr key={m.id} style={{borderBottom: `1px solid ${theme.colors.border}`}}>
+                           {/* Added text-white class here to fix visibility */}
+                           <td className="p-3 text-sm text-white">{m.name}</td>
+                           <td className="p-3">
+                              <div className="d-flex justify-content-end gap-1">
+                                {['view', 'add', 'edit', 'delete'].map(type => (
+                                  <button key={type} onClick={() => handleToggle(m.id, `can_${type}`)}
+                                    className={`perm-btn ${perms[m.id]?.[`can_${type}`] ? 'active' : ''}`} style={{width:'24px', height:'24px'}}>
+                                    {type.charAt(0).toUpperCase()}
+                                  </button>
+                                ))}
+                              </div>
+                           </td>
+                        </tr>
+                      ))}
+                   </tbody>
+                </table>
+             </div>
+          </div>
+        </div>
+        <div className="modal-footer">
+          <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" onClick={() => onSave({ name })}>Create Role</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+
+// =============================================================================
+// FILE: src/components/Modules/Users/AddUserModal.jsx
+// =============================================================================
+const AddUserModal = ({ roles, onClose, onSave }) => {
+  const [formData, setFormData] = useState({ first_name: '', last_name: '', email: '', role_id: '' });
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3 className="fs-5 fw-bold m-0 text-white">Invite User</h3>
+          <button className="btn-icon" onClick={onClose}><X size={20}/></button>
+        </div>
+        <div className="modal-body">
+          <div className="row g-3">
+            <div className="col-12 col-md-6">
+               <label className="text-muted text-xs text-uppercase fw-bold mb-2 d-block">First Name</label>
+               <input type="text" className="styled-input" value={formData.first_name} onChange={e => setFormData({...formData, first_name: e.target.value})} />
+            </div>
+            <div className="col-12 col-md-6">
+               <label className="text-muted text-xs text-uppercase fw-bold mb-2 d-block">Last Name</label>
+               <input type="text" className="styled-input" value={formData.last_name} onChange={e => setFormData({...formData, last_name: e.target.value})} />
+            </div>
+            <div className="col-12">
+               <label className="text-muted text-xs text-uppercase fw-bold mb-2 d-block">Email Address</label>
+               <input type="email" className="styled-input" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} />
+            </div>
+            <div className="col-12">
+               <label className="text-muted text-xs text-uppercase fw-bold mb-2 d-block">Assign Role</label>
+               <select className="styled-select" value={formData.role_id} onChange={e => setFormData({...formData, role_id: e.target.value})}>
+                 <option value="">Select a role...</option>
+                 {roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+               </select>
+            </div>
+          </div>
+        </div>
+        <div className="modal-footer">
+          <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" onClick={() => onSave(formData)}>Send Invite</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+
+// =============================================================================
+// FILE: src/App.jsx (Main Entry)
+// =============================================================================
+export default function App() {
+  // Inject Bootstrap CSS
+  useEffect(() => {
+    const linkId = 'bootstrap-css';
+    if (!document.getElementById(linkId)) {
+      const link = document.createElement('link');
+      link.id = linkId; link.rel = 'stylesheet';
+      link.href = 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css';
+      document.head.appendChild(link);
+    }
+  }, []);
+
+  const [activeTab, setActiveTab] = useState('roles');
+  const [modal, setModal] = useState(null);
+  const [loading, setLoading] = useState(true);
+  
+  const [modules, setModules] = useState([]);
+  const [roles, setRoles] = useState([]);
+  const [permissions, setPermissions] = useState([]);
+  const [users, setUsers] = useState([]);
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    await new Promise(r => setTimeout(r, 600)); 
+    
+    // In production, these would come from the API
+    const matrixData = await api.get('/roles/matrix');
+    const usersData = await api.get('/users/');
+
+    setModules(matrixData.modules);
+    setRoles(matrixData.roles);
+    setPermissions(matrixData.matrix);
+    setUsers(usersData.items);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  return (
+    <div className="app-container">
+      <style>{stylesCSS}</style>
+
+      {/* Modals */}
+      {modal === 'role' && <AddRoleModal modules={modules} onClose={() => setModal(null)} onSave={() => { setModal(null); fetchData(); }} />}
+      {modal === 'user' && <AddUserModal roles={roles} onClose={() => setModal(null)} onSave={() => { setModal(null); fetchData(); }} />}
+
+      {/* Responsive Header - Reduced Margins */}
+      <header className="mb-3 border-bottom border-secondary pb-3">
+        <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+            {/* Title Block */}
+            <div className="d-flex align-items-center gap-3">
+                <div className="bg-white text-black p-2 rounded d-flex align-items-center justify-content-center">
+                    <Shield size={24} />
+                </div>
+                <div>
+                    {/* Explicit text-white class ensures visibility on dark bg */}
+                    <h1 className="h4 fw-bold m-0 text-white">Access Control</h1>
+                    <span className="text-muted text-sm">System Administration</span>
+                </div>
+            </div>
+            
+            {/* Navigation Tabs - Removed unnecessary w-100 classes for desktop */}
+            <div className="tabs-wrapper">
+                <button className={`tab-btn w-50 w-md-auto ${activeTab === 'roles' ? 'active' : ''}`} onClick={() => setActiveTab('roles')}>
+                    <Briefcase size={16} /> Roles
+                </button>
+                <button className={`tab-btn w-50 w-md-auto ${activeTab === 'users' ? 'active' : ''}`} onClick={() => setActiveTab('users')}>
+                    <User size={16} /> Users
+                </button>
+            </div>
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main>
+        {loading ? (
+          <div className="d-flex flex-column justify-content-center align-items-center p-5 text-muted" style={{height: '50vh'}}>
+            <Loader2 className="animate-spin mb-3" size={40} />
+            <p>Loading configuration...</p>
+          </div>
+        ) : (
+          <>
+            {activeTab === 'roles' ? (
+              <RoleMatrix 
+                modules={modules} roles={roles} permissions={permissions}
+                onAdd={() => setModal('role')} 
+                onDeleteRole={(id) => setRoles(roles.filter(r => r.id !== id))}
+              />
+            ) : (
+              <UserList users={users} onAdd={() => setModal('user')} />
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+// =============================================================================
+// MOCK DATA 
+// =============================================================================
+const mockMatrixData = {
+  modules: [
+    { id: 1, name: "ORDERS" },
+    { id: 2, name: "INVENTORY" },
+    { id: 3, name: "SUPPLY" }
+  ],
+  roles: [
+    { id: 1, name: "Admin" },
+    { id: 2, name: "Manager" },
+    { id: 3, name: "Inventory Staff" },
+    { id: 4, name: "Supplier Staff" },
+    { id: 5, name: "Worker" }
+  ],
+  matrix: [
+    { role_id: 1, module_id: 1, can_view: true, can_add: true, can_edit: true, can_delete: true },
+    { role_id: 1, module_id: 2, can_view: true, can_add: true, can_edit: true, can_delete: true },
+    { role_id: 1, module_id: 3, can_view: true, can_add: true, can_edit: true, can_delete: true },
+    { role_id: 2, module_id: 1, can_view: true, can_add: true, can_edit: true, can_delete: false },
+    { role_id: 2, module_id: 2, can_view: true, can_add: true, can_edit: true, can_delete: false },
+    { role_id: 2, module_id: 3, can_view: true, can_add: true, can_edit: true, can_delete: false },
+    { role_id: 3, module_id: 2, can_view: true, can_add: true, can_edit: true, can_delete: false },
+    { role_id: 4, module_id: 3, can_view: true, can_add: true, can_edit: true, can_delete: false },
+    { role_id: 5, module_id: 1, can_view: true, can_add: false, can_edit: false, can_delete: false },
+    { role_id: 5, module_id: 2, can_view: true, can_add: false, can_edit: false, can_delete: false },
+    { role_id: 5, module_id: 3, can_view: true, can_add: false, can_edit: false, can_delete: false },
+  ]
+};
+
+const mockUserData = {
+  items: [
+    { user_id: 101, display_name: "Sarah Connors", email: "sarah@company.com", status: "active", department: "Executive", roles: [{role_id: 1}] }, 
+    { user_id: 102, display_name: "Mike Ross", email: "mike@company.com", status: "active", department: "Management", roles: [{role_id: 2}] }, 
+    { user_id: 103, display_name: "Jessica Pearson", email: "jess@company.com", status: "active", department: "Operations", roles: [{role_id: 2}] }, 
+    { user_id: 104, display_name: "Louis Litt", email: "louis@company.com", status: "active", department: "Logistics", roles: [{role_id: 3}] }, 
+    { user_id: 105, display_name: "Rachel Zane", email: "rachel@company.com", status: "inactive", department: "Supply Chain", roles: [{role_id: 4}] }, 
+    { user_id: 106, display_name: "Donna Paulsen", email: "donna@company.com", status: "active", department: "Floor Ops", roles: [{role_id: 5}] }, 
+  ]
+};
